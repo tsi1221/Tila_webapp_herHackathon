@@ -79,6 +79,7 @@ class ReportCreateSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         return {
+            "id": instance.id,
             "reference": str(instance.reference),
             "message": "Your report has been received.",
         }

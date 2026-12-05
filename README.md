@@ -48,11 +48,9 @@ Providers receive the requested service and action description, not the full int
 
 The root [render.yaml](render.yaml) defines a Django API, PostgreSQL database, and static React site. Push this repository to GitHub, create a new Render Blueprint from it, and deploy. The API service runs migrations and collects static files; the static site rewrites client routes to `index.html`.
 
-After deployment:
+During Blueprint setup, Render prompts for `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD`. Use a unique username and a strong password; the first-deploy hook creates this account with the `SUPER_ADMIN` role. After deployment, sign into `https://tila-gbv-api.onrender.com/admin/` with that email and password. Create caseworker accounts, provider accounts, services, and organizations there, then add provider users to their organization.
 
-1. Open the API service shell and run `python manage.py createsuperuser`.
-2. Sign in to `https://tila-gbv-api.onrender.com/admin/`, set that account's role to `SUPER_ADMIN`, and create the caseworkers, provider organizations, services, and provider memberships.
-3. If Render assigns different service URLs or you use a custom domain, update `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and `VITE_API_BASE_URL` in the Render service settings, then redeploy the frontend.
+If Render assigns different service URLs or you use a custom domain, update `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and `VITE_API_BASE_URL` in the Render service settings, then redeploy the frontend. Render Free web services do not provide Shell access, which is why the blueprint bootstraps its first administrator automatically.
 
 The frontend falls back to browser demo storage for a public report if the configured API cannot be reached. It clearly labels that report as browser-only; API validation errors are shown and are not silently saved as server submissions. Staff API screens require a working backend login.
 
