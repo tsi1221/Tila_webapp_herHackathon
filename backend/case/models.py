@@ -121,3 +121,85 @@ class CaseConsent(models.Model):
 
     def __str__(self):
         return f"{self.purpose} - {self.case.reference}"
+    
+    
+
+from django.conf import settings
+from django.db import models
+
+
+class CaseActionPlan(models.Model):
+    case = models.OneToOneField(
+        "case.Case",
+        on_delete=models.PROTECT,
+        related_name="action_plan",
+    )
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_action_plans",
+    )
+
+    survivor_agreed = models.BooleanField(default=False)
+
+    notes = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Action plan for {self.case.reference}"
+
+
+class ActionPlanItem(models.Model):
+    class Status(models.TextChoices):
+        PLANNED = "PLANNED", "Planned"
+        IN_PROGRESS = "IN_PROGRESS", "In Progress"
+        COMPLETED = "COMPLETED", "Completed"
+        UNAVAILABLE = "UNAVAILABLE", "Service Unavailable"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    action_plan = models.ForeignKey(
+        CaseActionPlan,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+
+    service = models.ForeignKey(
+        "providers.Service",
+        on_delete=models.PROTECT,
+        related_name="action_plan_items",
+    )
+
+    organization = models.ForeignKey(
+        "providers.Organization",
+        on_delete=models.PROTECT,
+        related_name="assigned_plan_items",
+    )
+
+    description = models.TextField(
+        help_text="Describe the agreed action for this need."
+    )
+
+    priority = models.PositiveSmallIntegerField(
+        default=2,
+        help_text="1 = High, 2 = Medium, 3 = Low",
+    )
+
+    due_date = models.DateField(null=True, blank=True)
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PLANNED,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["priority", "created_at"]
+
+    def __str__(self):
+        return f"{self.service.name} - {self.organization.name}"

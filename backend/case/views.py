@@ -12,6 +12,12 @@ from .models import Case, CaseAssignment, CaseConsent
 from .serializers import CaseRegistrationSerializer
 
 
+from django.shortcuts import get_object_or_404
+
+from .models import Case, CaseActionPlan
+from .serializers import CaseActionPlanSerializer
+
+
 class ReportRegistrationView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -108,5 +114,57 @@ class ReportRegistrationView(APIView):
                 },
                 "status": case.status,
             },
+            status=status.HTTP_201_CREATED,
+        )
+        
+        
+        
+
+
+
+
+class CaseActionPlanView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_case(self, case_id):
+        return get_object_or_404(Case, pk=case_id)
+
+    def get(self, request, case_id):
+        case = self.get_case(case_id)
+
+        plan = CaseActionPlan.objects.filter(
+            case=case
+        ).prefetch_related(
+            "items__organization",
+            "items__service",
+        ).first()
+
+        if not plan:
+            return Response(
+                {"detail": "No action plan exists for this case."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response(CaseActionPlanSerializer(plan).data)
+
+    def post(self, request, case_id):
+        case = self.get_case(case_id)
+
+        if CaseActionPlan.objects.filter(case=case).exists():
+            return Response(
+                {"detail": "An action plan already exists for this case."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        serializer = CaseActionPlanSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        plan = serializer.save(
+            case=case,
+            created_by=request.user,
+        )
+
+        return Response(
+            CaseActionPlanSerializer(plan).data,
             status=status.HTTP_201_CREATED,
         )

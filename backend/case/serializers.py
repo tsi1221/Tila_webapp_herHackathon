@@ -1,4 +1,6 @@
 from django.contrib.auth import get_user_model
+from django.db import transaction
+from case.models import ActionPlanItem, CaseActionPlan
 from rest_framework import serializers
 
 User = get_user_model()
@@ -62,3 +64,95 @@ class CaseRegistrationSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
     )
+    
+    
+class ActionPlanItemSerializer(serializers.ModelSerializer):
+    organization_name = serializers.CharField(
+        source="organization.name",
+        read_only=True,
+    )
+    service_name = serializers.CharField(
+        source="service.name",
+        read_only=True,
+    )
+
+    class Meta:
+        model = ActionPlanItem
+        fields = [
+            "id",
+            "service",
+            "service_name",
+            "organization",
+            "organization_name",
+            "description",
+            "priority",
+            "due_date",
+            "status",
+        ]
+        read_only_fields = ["id", "status"]
+
+    def validate(self, attrs):
+        service = attrs["service"]
+        organization = attrs["organization"]
+
+        if not service.is_active:
+            raise serializers.ValidationError({
+                "service": "This service is not active."
+            })
+
+        if not organization.is_active:
+            raise serializers.ValidationError({
+                "organization": "This organization is not active."
+            })
+
+        if not organization.services.filter(id=service.id).exists():
+            raise serializers.ValidationError({
+                "organization": (
+                    "This organization does not provide the selected service."
+                )
+            })
+
+        return attrs
+
+
+class CaseActionPlanSerializer(serializers.ModelSerializer):
+    items = ActionPlanItemSerializer(many=True)
+
+    class Meta:
+        model = CaseActionPlan
+        fields = [
+            "id",
+            "case",
+            "survivor_agreed",
+            "notes",
+            "items",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "case",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_items(self, items):
+        if not items:
+            raise serializers.ValidationError(
+                "An action plan must contain at least one item."
+            )
+        return items
+
+    @transaction.atomic
+    def create(self, validated_data):
+        items_data = validated_data.pop("items")
+
+        plan = CaseActionPlan.objects.create(**validated_data)
+
+        for item_data in items_data:
+            ActionPlanItem.objects.create(
+                action_plan=plan,
+                **item_data,
+            )
+
+        return plan

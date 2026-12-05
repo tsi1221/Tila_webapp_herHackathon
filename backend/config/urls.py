@@ -12,5 +12,6 @@ urlpatterns = [
     # User API
     path("api/users/", include("users.urls")),
     path("api/reports/", include("reports.urls")),
+    path("api/providers/", include("providers.urls")),
     path("api/case/", include("case.urls")),
 ]
