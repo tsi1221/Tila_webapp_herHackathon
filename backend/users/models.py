@@ -11,6 +11,7 @@ class User(AbstractUser):
         CENTER_SUPERVISOR = "CENTER_SUPERVISOR", "Center Supervisor"
         CASEWORKER = "CASEWORKER", "Caseworker"
         DATA_OFFICER = "DATA_OFFICER", "Data Officer"
+        PROVIDER = "PROVIDER", "Service Provider"
 
     email = models.EmailField(unique=True)
 

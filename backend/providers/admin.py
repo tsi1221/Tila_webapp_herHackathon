@@ -15,4 +15,4 @@ class OrganizationAdmin(admin.ModelAdmin):
     list_display = ("name", "organization_type", "is_active")
     list_filter = ("organization_type", "is_active")
     search_fields = ("name", "address")
-    filter_horizontal = ("services",)
+    filter_horizontal = ("services", "members")

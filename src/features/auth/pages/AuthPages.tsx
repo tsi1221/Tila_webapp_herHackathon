@@ -4,6 +4,7 @@ import { Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../../../providers/AuthProvider'
 import { useLanguage } from '../../../providers/LanguageProvider'
 import LanguageToggle from '../../../components/ui/LanguageToggle'
+import { apiEnabled } from '../../../services/api/client'
 
 function AuthFrame({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle: string }) {
   const { t } = useLanguage()
@@ -37,11 +38,11 @@ export function LoginPage() {
     <form className="form-stack auth-form" onSubmit={submit}>
       <label className="field-label">{t('Email address')}<input className="field-input" type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)}/></label>
       <label className="field-label">{t('Password')}<span className="password-field"><input className="field-input" type={visible ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)}/><button type="button" className="password-toggle" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span></label>
-      <div className="auth-options"><label className="consent-check"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/> {t('Remember me')}</label><Link className="text-link" to="/forgot-password">{t('Forgot password?')}</Link></div>
+      <div className="auth-options"><label className="consent-check"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/> {t('Remember me')}</label>{!apiEnabled() && <Link className="text-link" to="/forgot-password">{t('Forgot password?')}</Link>}</div>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="button button-primary full-width" type="submit" disabled={!ready || busy}>{busy ? 'Signing in…' : ready ? t('Sign in') : t('Loading demo accounts…')}</button>
     </form>
-    <p className="auth-switch">{t('New to TILA?')} <Link to="/register">{t('Create a demo account')}</Link></p>
+    {!apiEnabled() && <p className="auth-switch">{t('New to TILA?')} <Link to="/register">{t('Create a demo account')}</Link></p>}
   </AuthFrame>
 }
 
@@ -52,6 +53,7 @@ export function RegisterPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   if (user) return <Navigate to="/" replace/>
+  if (apiEnabled()) return <AuthFrame title="Staff account required" subtitle="A supervisor must create your staff account in the TILA system."><Link to="/login" className="button button-primary full-width">{t('Back to sign in')}</Link></AuthFrame>
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

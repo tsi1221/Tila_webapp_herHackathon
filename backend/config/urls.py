@@ -1,13 +1,15 @@
 
 from django.contrib import admin
 from django.urls import path, include
+from users.views import EmailOrUsernameTokenView
 
 
 urlpatterns = [
     path("admin/", admin.site.urls),
 
     # JWT authentication
-    path("auth/", include("djoser.urls.jwt")),
+    path("api/auth/jwt/create/", EmailOrUsernameTokenView.as_view(), name="jwt-create-email"),
+    path("api/auth/", include("djoser.urls.jwt")),
 
     # User API
     path("api/users/", include("users.urls")),

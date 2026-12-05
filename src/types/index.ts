@@ -1,7 +1,7 @@
 export type ReportStatus = 'New' | 'Under review' | 'Registered' | 'Closed'
 export type CaseStatus = 'Open' | 'In progress' | 'On hold' | 'Closed'
 export type ReferralStatus = 'Pending' | 'Sent' | 'Accepted' | 'In progress' | 'Completed' | 'Delayed'
-export type UserRole = 'Admin' | 'Supervisor' | 'Caseworker'
+export type UserRole = 'Admin' | 'Supervisor' | 'Caseworker' | 'Provider'
 
 export interface DemoUser {
   id: string

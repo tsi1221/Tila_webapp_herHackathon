@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { DemoUser, UserRole } from '../types'
+import { apiEnabled, apiRequest, getApiToken, setApiToken } from '../services/api/client'
 
 const USERS_KEY = 'tila-demo-users'
 const SESSION_KEY = 'tila-demo-session'
@@ -54,8 +55,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!active) return
       setUsers(saved)
       localStorage.setItem(USERS_KEY, JSON.stringify(saved))
+      if (apiEnabled() && getApiToken()) {
+        try {
+          const profile = await apiRequest<{ id: number; username: string; email: string; first_name: string; last_name: string; role: string }>('/users/me/')
+          const apiUser: DemoUser = { id: String(profile.id), name: `${profile.first_name} ${profile.last_name}`.trim() || profile.username, email: profile.email, role: mapRole(profile.role), organization: '', active: true, createdAt: '', passwordHash: '' }
+          if (active) setUser(apiUser)
+        } catch { setApiToken(null) }
+      }
       const sessionId = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY)
-      setUser(saved.find(account => account.id === sessionId && account.active) ?? null)
+      if (!apiEnabled()) setUser(saved.find(account => account.id === sessionId && account.active) ?? null)
       setReady(true)
     })()
     return () => { active = false }
@@ -67,6 +75,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function login(email: string, password: string, remember: boolean) {
+    if (apiEnabled()) {
+      const tokens = await apiRequest<{ access: string; refresh: string }>('/auth/jwt/create/', { method: 'POST', body: JSON.stringify({ username: email.trim(), password }) }, null)
+      setApiToken(tokens.access, remember)
+      ;(remember ? localStorage : sessionStorage).setItem('tila-api-refresh-token', tokens.refresh)
+      const profile = await apiRequest<{ id: number; username: string; email: string; first_name: string; last_name: string; role: string }>('/users/me/')
+      setUser({ id: String(profile.id), name: `${profile.first_name} ${profile.last_name}`.trim() || profile.username, email: profile.email, role: mapRole(profile.role), organization: '', active: true, createdAt: '', passwordHash: '' })
+      return
+    }
     const account = users.find(item => item.email.toLowerCase() === email.trim().toLowerCase())
     if (!account || !account.active || account.passwordHash !== await hashPassword(password)) throw new Error('Email or password is incorrect.')
     localStorage.removeItem(SESSION_KEY)
@@ -76,6 +92,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
+    setApiToken(null)
+    localStorage.removeItem('tila-api-refresh-token')
+    sessionStorage.removeItem('tila-api-refresh-token')
     localStorage.removeItem(SESSION_KEY)
     sessionStorage.removeItem(SESSION_KEY)
     setUser(null)
@@ -132,4 +151,11 @@ export function useAuth() {
 
 export function hasRole(user: DemoUser | null, roles: UserRole[]) {
   return !!user && roles.includes(user.role)
+}
+
+function mapRole(role: string): UserRole {
+  if (role === 'SUPER_ADMIN' || role === 'ORGANIZATION_ADMIN') return 'Admin'
+  if (role === 'CENTER_SUPERVISOR') return 'Supervisor'
+  if (role === 'PROVIDER') return 'Provider'
+  return 'Caseworker'
 }

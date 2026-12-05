@@ -22,6 +22,9 @@ class Case(models.Model):
         choices=Status.choices,
         default=Status.ACTIVE,
     )
+    next_follow_up = models.DateField(null=True, blank=True)
+    delay_reason = models.CharField(max_length=500, blank=True)
+    notes = models.JSONField(default=list, blank=True)
 
     assigned_to = models.ForeignKey(
         settings.AUTH_USER_MODEL,

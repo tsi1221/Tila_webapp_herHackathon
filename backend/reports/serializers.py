@@ -11,6 +11,7 @@ class ReportCreateSerializer(serializers.ModelSerializer):
             "is_anonymous",
             "reporter_relationship",
             "incident_category",
+            "support_need",
             "description",
             "location_description",
             "preferred_language",
@@ -81,3 +82,16 @@ class ReportCreateSerializer(serializers.ModelSerializer):
             "reference": str(instance.reference),
             "message": "Your report has been received.",
         }
+
+
+class ReportStaffSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Report
+        fields = [
+            "id", "reference", "is_anonymous", "reporter_relationship",
+            "incident_category", "description", "location_description",
+            "support_need",
+            "preferred_language", "contact_permission", "contact_method",
+            "contact_value", "safe_contact_time", "safe_to_leave_message",
+            "status", "case_id", "submitted_at",
+        ]

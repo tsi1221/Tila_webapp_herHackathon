@@ -51,6 +51,11 @@ class Organization(models.Model):
         related_name="organizations",
         blank=True,
     )
+    members = models.ManyToManyField(
+        "users.User",
+        related_name="provider_organizations",
+        blank=True,
+    )
 
     phone = models.CharField(max_length=30, blank=True)
     email = models.EmailField(blank=True)

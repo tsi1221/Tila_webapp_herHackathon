@@ -2,14 +2,112 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from rest_framework import status
+from rest_framework import status, serializers
+from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from reports.models import Report
-from .models import Case, CaseAssignment, CaseConsent
-from .serializers import CaseRegistrationSerializer
+from .models import Case, CaseAssignment, CaseConsent, ActionPlanItem
+from .serializers import CaseRegistrationSerializer, CaseRegistrationConsentSerializer
+
+
+class CaseSummarySerializer(serializers.ModelSerializer):
+    caseworker = serializers.CharField(source="assigned_to.get_full_name", read_only=True)
+    caseworker_id = serializers.IntegerField(source="assigned_to_id", read_only=True)
+    report_reference = serializers.CharField(source="source_report.reference", read_only=True)
+    location = serializers.CharField(source="source_report.location_description", read_only=True)
+    category = serializers.CharField(source="source_report.incident_category", read_only=True)
+
+    class Meta:
+        model = Case
+        fields = ["id", "reference", "status", "caseworker", "caseworker_id", "report_reference", "location", "category", "next_follow_up", "delay_reason", "notes", "created_at", "updated_at"]
+
+
+class CaseListView(ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = CaseSummarySerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = Case.objects.select_related("assigned_to", "source_report")
+        if user.role == "CASEWORKER":
+            return qs.filter(assigned_to=user)
+        if user.role in {"SUPER_ADMIN", "ORGANIZATION_ADMIN", "CENTER_SUPERVISOR"} or user.is_superuser:
+            return qs
+        return qs.none()
+
+
+class CaseUpdateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, case_id):
+        case = get_object_or_404(Case, pk=case_id)
+        supervisors = {"SUPER_ADMIN", "ORGANIZATION_ADMIN", "CENTER_SUPERVISOR"}
+        if request.user.role == "CASEWORKER" and case.assigned_to_id != request.user.id:
+            return Response({"detail": "You cannot update this case."}, status=403)
+        if request.user.role not in supervisors | {"CASEWORKER"} and not request.user.is_superuser:
+            return Response({"detail": "You cannot update cases."}, status=403)
+        allowed = {"status", "next_follow_up", "delay_reason", "notes"}
+        if request.user.role in supervisors:
+            allowed.add("assigned_to_id")
+        for field in allowed & request.data.keys():
+            value = request.data[field]
+            if field == "status":
+                if value not in Case.Status.values:
+                    return Response({"status": "Invalid case status."}, status=400)
+                case.status = value
+            elif field == "next_follow_up":
+                case.next_follow_up = value or None
+            elif field == "delay_reason":
+                case.delay_reason = value
+            elif field == "notes":
+                if not isinstance(value, list):
+                    return Response({"notes": "Notes must be a list."}, status=400)
+                case.notes = value
+            elif field == "assigned_to_id":
+                from users.models import User
+                case.assigned_to = get_object_or_404(User, pk=value, role="CASEWORKER", is_active=True)
+        case.save()
+        return Response(CaseSummarySerializer(case).data)
+
+
+class ProviderPlanItemListView(ListAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ActionPlanItem.objects.filter(
+            organization__members=self.request.user
+        ).select_related("organization", "service", "action_plan__case")
+
+    def list(self, request, *args, **kwargs):
+        return Response([{
+            "id": item.id,
+            "case_reference": str(item.action_plan.case.reference),
+            "organization": item.organization.name,
+            "service": item.service.name,
+            "description": item.description,
+            "status": item.status,
+            "due_date": item.due_date,
+        } for item in self.get_queryset()])
+
+
+class ProviderPlanItemStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+    allowed_statuses = {"IN_PROGRESS", "COMPLETED", "UNAVAILABLE"}
+
+    def patch(self, request, item_id):
+        item = get_object_or_404(
+            ActionPlanItem.objects.filter(organization__members=request.user),
+            pk=item_id,
+        )
+        value = request.data.get("status")
+        if value not in self.allowed_statuses:
+            return Response({"status": "Choose IN_PROGRESS, COMPLETED, or UNAVAILABLE."}, status=400)
+        item.status = value
+        item.save(update_fields=["status", "updated_at"])
+        return Response({"id": item.id, "status": item.status})
 
 
 from django.shortcuts import get_object_or_404
@@ -108,6 +206,7 @@ class ReportRegistrationView(APIView):
                 "message": "Report successfully registered as a case.",
                 "report_reference": str(report.reference),
                 "case_reference": str(case.reference),
+                "case_id": case.id,
                 "assigned_caseworker": {
                     "id": caseworker.id,
                     "username": caseworker.username,
@@ -131,6 +230,10 @@ class CaseActionPlanView(APIView):
 
     def get(self, request, case_id):
         case = self.get_case(case_id)
+        if request.user.role not in {"CASEWORKER", "CENTER_SUPERVISOR", "ORGANIZATION_ADMIN", "SUPER_ADMIN"} and not request.user.is_superuser:
+            return Response({"detail": "You cannot view this action plan."}, status=403)
+        if request.user.role == "CASEWORKER" and case.assigned_to_id != request.user.id:
+            return Response({"detail": "You cannot access this case."}, status=403)
 
         plan = CaseActionPlan.objects.filter(
             case=case
@@ -149,6 +252,18 @@ class CaseActionPlanView(APIView):
 
     def post(self, request, case_id):
         case = self.get_case(case_id)
+        if request.user.role not in {"CASEWORKER", "CENTER_SUPERVISOR", "ORGANIZATION_ADMIN", "SUPER_ADMIN"}:
+            return Response({"detail": "You cannot create an action plan."}, status=403)
+        if request.user.role == "CASEWORKER" and case.assigned_to_id != request.user.id:
+            return Response({"detail": "You cannot access this case."}, status=403)
+
+        consent_serializer = CaseRegistrationConsentSerializer(
+            data=request.data.get("referral_consent", {})
+        )
+        consent_serializer.is_valid(raise_exception=True)
+        consent_data = consent_serializer.validated_data
+        plan_data = request.data.copy()
+        plan_data.pop("referral_consent", None)
 
         if CaseActionPlan.objects.filter(case=case).exists():
             return Response(
@@ -156,13 +271,20 @@ class CaseActionPlanView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        serializer = CaseActionPlanSerializer(data=request.data)
+        serializer = CaseActionPlanSerializer(data=plan_data)
         serializer.is_valid(raise_exception=True)
 
-        plan = serializer.save(
-            case=case,
-            created_by=request.user,
-        )
+        with transaction.atomic():
+            plan = serializer.save(case=case, created_by=request.user)
+            CaseConsent.objects.create(
+                case=case,
+                purpose=CaseConsent.Purpose.REFERRAL,
+                method=consent_data["method"],
+                granted=True,
+                information_provided=consent_data["information_provided"],
+                recorded_by=request.user,
+                notes=consent_data.get("notes", ""),
+            )
 
         return Response(
             CaseActionPlanSerializer(plan).data,
