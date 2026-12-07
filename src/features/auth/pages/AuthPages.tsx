@@ -18,7 +18,6 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(true)
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -29,7 +28,7 @@ export function LoginPage() {
     event.preventDefault()
     setError('')
     setBusy(true)
-    try { await login(email, password, remember); navigate(destination, { replace: true }) }
+    try { await login(email, password, true); navigate(destination, { replace: true }) }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to sign in.') }
     finally { setBusy(false) }
   }
@@ -38,10 +37,11 @@ export function LoginPage() {
     <form className="form-stack auth-form" onSubmit={submit}>
       <label className="field-label">{t('Email address')}<input className="field-input" type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)}/></label>
       <label className="field-label">{t('Password')}<span className="password-field"><input className="field-input" type={visible ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)}/><button type="button" className="password-toggle" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span></label>
-      <div className="auth-options"><label className="consent-check"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/> {t('Remember me')}</label>{!apiEnabled() && <Link className="text-link" to="/forgot-password">{t('Forgot password?')}</Link>}</div>
+      {!apiEnabled() && <div className="auth-options"><Link className="text-link" to="/forgot-password">{t('Forgot password?')}</Link></div>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="button button-primary full-width" type="submit" disabled={!ready || busy}>{busy ? 'Signing in…' : ready ? t('Sign in') : t('Loading demo accounts…')}</button>
     </form>
+    <p className="auth-switch">Demo credentials: <strong>siyan@gmail.com</strong> / <strong>#q1w2e3r4t5</strong></p>
     {!apiEnabled() && <p className="auth-switch">{t('New to TILA?')} <Link to="/register">{t('Create a demo account')}</Link></p>}
   </AuthFrame>
 }
