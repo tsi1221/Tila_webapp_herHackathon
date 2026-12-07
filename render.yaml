@@ -10,8 +10,7 @@ services:
     runtime: python
     plan: free
     rootDir: backend
-    buildCommand: pip install -r requirements.txt && python manage.py migrate && python manage.py collectstatic --no-input
-    preDeployCommand: python manage.py bootstrap_admin
+    buildCommand: pip install -r requirements.txt && python manage.py migrate && python manage.py collectstatic --no-input && python manage.py bootstrap_admin
     startCommand: gunicorn config.wsgi:application
     envVars:
       - key: DATABASE_URL
