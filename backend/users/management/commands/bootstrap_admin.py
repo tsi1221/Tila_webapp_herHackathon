@@ -30,4 +30,23 @@ class Command(BaseCommand):
             user.save()
             self.stdout.write(self.style.SUCCESS(f"Created deployment administrator: {email}"))
         else:
-            self.stdout.write(f"Administrator {username} already exists; left unchanged.")
+            changed = False
+            if user.email != email:
+                user.email = email
+                changed = True
+            if user.role != "SUPER_ADMIN":
+                user.role = "SUPER_ADMIN"
+                changed = True
+            if not user.is_staff or not user.is_superuser or not user.is_active:
+                user.is_staff = True
+                user.is_superuser = True
+                user.is_active = True
+                changed = True
+            if not user.check_password(password):
+                user.set_password(password)
+                changed = True
+            if changed:
+                user.save()
+                self.stdout.write(self.style.SUCCESS(f"Updated deployment administrator: {email}"))
+            else:
+                self.stdout.write(f"Administrator {username} is already up to date.")
